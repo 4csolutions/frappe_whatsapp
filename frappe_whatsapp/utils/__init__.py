@@ -21,7 +21,7 @@ def _has_value_changed(doc, fieldname):
     return cast(df.fieldtype, new_val) != cast(df.fieldtype, old_val)
 
 
-def run_server_script_for_doc_event(doc, event):
+def run_server_script_for_doc_event(doc, event, *args, **kwargs):
     """Run WhatsApp Notifications for document events (including Value Change & Method)."""
     if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_uninstall:
         return

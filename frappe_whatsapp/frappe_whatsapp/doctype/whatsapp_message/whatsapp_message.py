@@ -84,6 +84,44 @@ class WhatsAppMessage(Document):
                 frappe.log_error("WhatsApp Read Receipt Error", str(e))
         return False
 
+    @staticmethod
+    def clear_old_logs(days=90):
+        from frappe.query_builder import Interval
+        from frappe.query_builder.functions import Now
+
+        table = frappe.qb.DocType("WhatsApp Message")
+        cutoff = Now() - Interval(days=days)
+        batch_size = 1000
+
+        while True:
+            names = (
+                frappe.qb.from_(table)
+                .select(table.name)
+                .where(table.creation < cutoff)
+                .limit(batch_size)
+                .run(pluck=True)
+            )
+            if not names:
+                break
+
+            # Delete attached File records belonging to these WhatsApp Messages
+            attached_files = frappe.get_all(
+                "File",
+                filters={
+                    "attached_to_doctype": "WhatsApp Message",
+                    "attached_to_name": ["in", names],
+                },
+                pluck="name",
+            )
+            for file_name in attached_files:
+                try:
+                    frappe.delete_doc("File", file_name, ignore_permissions=True)
+                except Exception:
+                    pass
+
+            frappe.qb.from_(table).delete().where(table.name.isin(names)).run()
+            frappe.db.commit()
+
 def on_doctype_update():
     frappe.db.add_index("WhatsApp Message", ["reference_doctype", "reference_name"])
 

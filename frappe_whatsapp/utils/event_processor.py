@@ -16,6 +16,10 @@ def process_incoming_event(event_log_name):
             _process_meta_payload(payload)
         elif event_log.provider == "Evolution API":
             _process_evolution_payload(payload)
+            # Strip large base64 media blobs from stored payload once processed
+            if isinstance(payload.get("data"), dict) and "base64" in payload["data"]:
+                payload["data"].pop("base64", None)
+                event_log.db_set("payload", json.dumps(payload), update_modified=False)
             
         event_log.db_set("status", "Processed")
     except Exception as e:

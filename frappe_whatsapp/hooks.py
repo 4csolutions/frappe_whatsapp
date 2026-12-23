@@ -151,6 +151,12 @@ scheduler_events = {
     ],
 }
 
+default_log_clearing_doctypes = {
+    "WhatsApp Event Log": 7,
+    "WhatsApp Notification Log": 30,
+    "WhatsApp Message": 90,
+}
+
 # Testing
 # -------
 

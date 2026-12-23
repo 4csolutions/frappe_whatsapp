@@ -34,7 +34,8 @@
   "default_country_code",
   "is_default_incoming",
   "is_default_outgoing",
-  "allow_auto_read_receipt"
+  "allow_auto_read_receipt",
+  "ignore_group_messages"
  ],
  "fields": [
   {
@@ -207,12 +208,19 @@
    "fieldname": "allow_auto_read_receipt",
    "fieldtype": "Check",
    "label": "Allow auto read receipt"
+  },
+  {
+   "default": "1",
+   "description": "Ignore incoming WhatsApp group (@g.us) and broadcast/status webhooks to prevent database bloat",
+   "fieldname": "ignore_group_messages",
+   "fieldtype": "Check",
+   "label": "Ignore Group Messages"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-12-01 18:30:21.339317",
+ "modified": "2026-12-23 07:38:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Whatsapp",
  "name": "WhatsApp Account",

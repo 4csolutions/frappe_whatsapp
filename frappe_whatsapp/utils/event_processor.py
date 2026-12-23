@@ -214,9 +214,21 @@ def _process_evolution_payload(data):
             
         push_name = msg_data.get("pushName", "")
         
-        msg_content = msg_data.get("message", {})
-        message_type = next((k for k in msg_content.keys() if k != "messageContextInfo"), "unknown")
-        
+        msg_content = msg_data.get("message", {}) or {}
+        ignored_keys = {"messageContextInfo", "senderKeyDistributionMessage"}
+
+        # Prefer Evolution's explicit messageType when present in msg_content,
+        # otherwise pick the first non-metadata key.
+        explicit_type = msg_data.get("messageType")
+        if explicit_type and explicit_type in msg_content and explicit_type not in ignored_keys:
+            message_type = explicit_type
+        else:
+            message_type = next((k for k in msg_content.keys() if k not in ignored_keys), None)
+
+        # Ignore pure protocol / key-distribution events with no user-visible content
+        if not message_type or message_type == "protocolMessage":
+            return
+
         doc_data = {
             "doctype": "WhatsApp Message",
             "type": "Incoming",
@@ -224,7 +236,7 @@ def _process_evolution_payload(data):
             "message_id": message_id,
             "profile_name": push_name,
             "whatsapp_account": whatsapp_account,
-            "content_type": message_type
+            "content_type": "text"
         }
         
         if message_type == "conversation":
@@ -239,7 +251,27 @@ def _process_evolution_payload(data):
                 doc_data["reply_to_message_id"] = context.get("stanzaId")
                 doc_data["is_reply"] = True
                 
-        elif message_type in ["imageMessage", "videoMessage", "documentMessage", "audioMessage"]:
+        elif message_type == "reactionMessage":
+            reaction = msg_content.get("reactionMessage", {})
+            doc_data["message"] = reaction.get("text", "")
+            doc_data["content_type"] = "reaction"
+            if reaction.get("key", {}).get("id"):
+                doc_data["reply_to_message_id"] = reaction["key"]["id"]
+                doc_data["is_reply"] = True
+
+        elif message_type == "locationMessage":
+            loc = msg_content.get("locationMessage", {})
+            lat = loc.get("degreesLatitude")
+            lng = loc.get("degreesLongitude")
+            doc_data["message"] = loc.get("name") or loc.get("address") or f"{lat}, {lng}"
+            doc_data["content_type"] = "location"
+
+        elif message_type == "contactMessage":
+            contact = msg_content.get("contactMessage", {})
+            doc_data["message"] = contact.get("displayName") or contact.get("vcard") or "[contact]"
+            doc_data["content_type"] = "contact"
+
+        elif message_type in ["imageMessage", "videoMessage", "documentMessage", "audioMessage", "stickerMessage"]:
             caption = msg_content.get(message_type, {}).get("caption", "")
             doc_data["message"] = caption or f"[{message_type}]"
             
@@ -247,11 +279,12 @@ def _process_evolution_payload(data):
                 "imageMessage": "image",
                 "videoMessage": "video",
                 "documentMessage": "document",
-                "audioMessage": "audio"
+                "audioMessage": "audio",
+                "stickerMessage": "image",
             }
             doc_data["content_type"] = media_type_map.get(message_type, "document")
             
-        is_media = message_type in ["imageMessage", "videoMessage", "documentMessage", "audioMessage"]
+        is_media = message_type in ["imageMessage", "videoMessage", "documentMessage", "audioMessage", "stickerMessage"]
         if is_media:
             message_doc = frappe.get_doc(doc_data).insert(ignore_permissions=True)
             

@@ -2,30 +2,60 @@
 import frappe
 
 from frappe.core.doctype.server_script.server_script_utils import EVENT_MAP
+from frappe.utils import cast
+
+
+def _has_value_changed(doc, fieldname):
+    """Return True if fieldname changed compared to doc_before_save (works for save and db_set)."""
+    if not fieldname or doc.is_new():
+        return False
+
+    df = doc.meta.get_field(fieldname)
+    if not df:
+        return False
+
+    doc_before_save = doc.get_doc_before_save()
+    old_val = doc_before_save.get(fieldname) if doc_before_save else None
+    new_val = doc.get(fieldname)
+
+    return cast(df.fieldtype, new_val) != cast(df.fieldtype, old_val)
 
 
 def run_server_script_for_doc_event(doc, event):
-    """Run on each event."""
-    if event not in EVENT_MAP:
+    """Run WhatsApp Notifications for document events (including Value Change & Method)."""
+    if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_uninstall:
         return
 
-    if frappe.flags.in_install:
+    doctype_map = get_notifications_map().get(doc.doctype)
+    if not doctype_map:
         return
 
-    if frappe.flags.in_migrate:
-        return
-    
-    if frappe.flags.in_uninstall:
-        return
+    if doc.flags.wa_notifications_executed is None:
+        doc.flags.wa_notifications_executed = set()
 
-    notification = get_notifications_map().get(
-        doc.doctype, {}
-    ).get(EVENT_MAP[event], None)
+    def _schedule_once(notification_name):
+        if notification_name in doc.flags.wa_notifications_executed:
+            return
+        doc.flags.wa_notifications_executed.add(notification_name)
+        _schedule_whatsapp_notification(notification_name, doc)
 
-    if notification:
-        # run all scripts for this doctype + event
-        for notification_name in notification:
-            _schedule_whatsapp_notification(notification_name, doc)
+    # 1. Value Change (fires on on_change, including db_set / frappe.db.set_value)
+    if event == "on_change":
+        if not doc.flags.in_insert and not doc.flags.in_delete:
+            for item in doctype_map.get("Value Change", []):
+                if _has_value_changed(doc, item.get("value_changed")):
+                    _schedule_once(item["name"])
+
+    # 2. Standard mapped DocType events (After Save, After Insert, After Submit, etc.)
+    mapped_event = EVENT_MAP.get(event)
+    if mapped_event:
+        for notification_name in doctype_map.get(mapped_event, []):
+            _schedule_once(notification_name)
+
+    # 3. Custom Method triggers (e.g. on_payment_authorized, before_print, or explicit calls)
+    method_map = doctype_map.get("Method", {})
+    for notification_name in method_map.get(event, []):
+        _schedule_once(notification_name)
 
 
 def _schedule_whatsapp_notification(notification_name, doc):
@@ -73,23 +103,42 @@ def _send_whatsapp_notification(notification_name, doctype, docname, commit=Fals
 
 
 def get_notifications_map():
-    """Get mapping."""
+    """Get cached mapping of enabled DocType Event WhatsApp Notifications."""
     if frappe.flags.in_patch and not frappe.db.table_exists("WhatsApp Notification"):
         return {}
+
+    cached = frappe.cache().get_value("whatsapp_notification_map")
+    if cached is not None:
+        return cached
+
+    fields = ["name", "reference_doctype", "doctype_event", "notification_type"]
+    has_value_changed = frappe.db.has_column("WhatsApp Notification", "value_changed")
+    has_method = frappe.db.has_column("WhatsApp Notification", "method")
+    if has_value_changed:
+        fields.append("value_changed")
+    if has_method:
+        fields.append("method")
 
     notification_map = {}
     enabled_whatsapp_notifications = frappe.get_all(
         "WhatsApp Notification",
-        fields=("name", "reference_doctype", "doctype_event", "notification_type"),
-        filters={"disabled": 0},
+        fields=fields,
+        filters={"disabled": 0, "notification_type": "DocType Event"},
     )
     for notification in enabled_whatsapp_notifications:
-        if notification.notification_type == "DocType Event":
-            notification_map.setdefault(
-                notification.reference_doctype, {}
-            ).setdefault(
-                notification.doctype_event, []
-            ).append(notification.name)
+        dt_map = notification_map.setdefault(notification.reference_doctype, {})
+        event = notification.doctype_event
+        if event == "Value Change":
+            dt_map.setdefault("Value Change", []).append({
+                "name": notification.name,
+                "value_changed": notification.get("value_changed"),
+            })
+        elif event == "Method":
+            method_name = notification.get("method")
+            if method_name:
+                dt_map.setdefault("Method", {}).setdefault(method_name, []).append(notification.name)
+        elif event not in ("Days Before", "Days After", "Minutes Before", "Minutes After", "Custom"):
+            dt_map.setdefault(event, []).append(notification.name)
 
     frappe.cache().set_value("whatsapp_notification_map", notification_map)
 

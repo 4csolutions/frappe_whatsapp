@@ -31,6 +31,16 @@ frappe.notification = {
 				]);
 			};
 
+			let get_datetime_change_options = function () {
+				let datetime_options = $.map(fields, function (d) {
+					return d.fieldtype == "Datetime" ? get_select_options(d) : null;
+				});
+				return datetime_options.concat([
+					{ value: "creation", label: `creation (${__("Created On")})` },
+					{ value: "modified", label: `modified (${__("Last Modified Date")})` },
+				]);
+			};
+
 			let options = $.map(fields, function (d) {
 				return frappe.model.no_value_type.includes(d.fieldtype)
 					? null
@@ -38,6 +48,7 @@ frappe.notification = {
 			});
 
 			frm.set_df_property("date_changed", "options", get_date_change_options());
+			frm.set_df_property("datetime_changed", "options", get_datetime_change_options());
 			frm.set_df_property("value_changed", "options", [""].concat(options));
 			frm.set_df_property("set_property_after_alert", "options", [""].concat(options));
 

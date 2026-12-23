@@ -8,7 +8,7 @@ from frappe.model import NO_VALUE_FIELDS
 from frappe.model.document import Document
 from frappe.utils.safe_exec import get_safe_globals, safe_exec
 from frappe.desk.form.utils import get_pdf_link
-from frappe.utils import add_to_date, nowdate, datetime
+from frappe.utils import add_to_date, now_datetime, nowdate, datetime
 
 from frappe_whatsapp.utils import get_whatsapp_account
 
@@ -84,6 +84,33 @@ class WhatsAppNotification(Document):
                     self.set_property_after_alert,
                     self.reference_doctype,
                 ))
+
+        if self.notification_type == "DocType Event":
+            if self.doctype_event == "Value Change":
+                if not self.value_changed:
+                    frappe.throw(_("Please select a field in {0}").format(frappe.bold(_("Value Changed"))))
+                meta = frappe.get_meta(self.reference_doctype)
+                if not meta.get_field(self.value_changed):
+                    frappe.throw(_("Field {0} not found on DocType {1}").format(
+                        self.value_changed,
+                        self.reference_doctype,
+                    ))
+            elif self.doctype_event in ("Minutes Before", "Minutes After"):
+                if not self.datetime_changed:
+                    frappe.throw(_("Please select a field in {0}").format(frappe.bold(_("Reference Datetime"))))
+                if self.datetime_changed not in ("creation", "modified"):
+                    meta = frappe.get_meta(self.reference_doctype)
+                    if not meta.get_field(self.datetime_changed):
+                        frappe.throw(_("Field {0} not found on DocType {1}").format(
+                            self.datetime_changed,
+                            self.reference_doctype,
+                        ))
+            elif self.doctype_event == "Method" and not self.method:
+                frappe.throw(_("Please specify a {0}").format(frappe.bold(_("Trigger Method"))))
+
+    def on_update(self):
+        """Invalidate cached notification map on update."""
+        frappe.cache().delete_value("whatsapp_notification_map")
 
     def validate_field_path(self, doctype, field_path):
         """Validate field or linked dot-notation path exists."""
@@ -364,6 +391,34 @@ class WhatsAppNotification(Document):
             doc = frappe.get_doc(self.reference_doctype, d.name)
             self.send_template_message(doc)
 
+    def get_documents_for_this_moment(self):
+        """Get list of documents matching Minutes Before / Minutes After window."""
+        if not self.datetime_changed:
+            return
+
+        offset_in_minutes = frappe.utils.cint(self.minutes_offset)
+        now = now_datetime()
+        last = add_to_date(now, minutes=-5) if not self.datetime_last_run else self.datetime_last_run
+
+        delta = -offset_in_minutes if self.doctype_event == "Minutes After" else offset_in_minutes
+        lower = add_to_date(last, minutes=delta)
+        upper = add_to_date(now, minutes=delta)
+
+        doc_list = frappe.get_all(
+            self.reference_doctype,
+            fields="name",
+            filters=[
+                {self.datetime_changed: (">", lower)},
+                {self.datetime_changed: ("<=", upper)},
+            ],
+        )
+
+        self.db_set("datetime_last_run", now, update_modified=False)
+
+        for d in doc_list:
+            doc = frappe.get_doc(self.reference_doctype, d.name)
+            self.send_template_message(doc)
+
 
 @frappe.whitelist()
 def call_trigger_notifications():
@@ -389,6 +444,19 @@ def trigger_notifications(method="daily"):
         for d in doc_list:
             alert = frappe.get_doc("WhatsApp Notification", d.name)
             alert.get_documents_for_today()
+    elif method == "offset":
+        doc_list = frappe.get_all(
+            "WhatsApp Notification",
+            filters={"doctype_event": ("in", ("Minutes Before", "Minutes After")), "disabled": 0},
+        )
+        for d in doc_list:
+            alert = frappe.get_doc("WhatsApp Notification", d.name)
+            alert.get_documents_for_this_moment()
+
+
+def trigger_offset_notifications():
+    """Run Minutes Before / Minutes After WhatsApp notifications."""
+    trigger_notifications(method="offset")
 
 
 @frappe.whitelist()

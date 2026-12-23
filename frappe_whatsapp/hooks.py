@@ -122,7 +122,8 @@ scheduler_events = {
     },
     "all": [
         "frappe_whatsapp.utils.trigger_whatsapp_notifications_all",
-        "frappe_whatsapp.utils.bulk_messaging.process_scheduled_bulk_messages"
+        "frappe_whatsapp.utils.bulk_messaging.process_scheduled_bulk_messages",
+        "frappe_whatsapp.frappe_whatsapp.doctype.whatsapp_notification.whatsapp_notification.trigger_offset_notifications",
     ],
     "hourly": [
         "frappe_whatsapp.utils.trigger_whatsapp_notifications_hourly"
@@ -220,6 +221,9 @@ doc_events = {
         "before_validate": "frappe_whatsapp.utils.run_server_script_for_doc_event",
         "validate": "frappe_whatsapp.utils.run_server_script_for_doc_event",
         "on_update": "frappe_whatsapp.utils.run_server_script_for_doc_event",
+        "on_change": "frappe_whatsapp.utils.run_server_script_for_doc_event",
+        "before_rename": "frappe_whatsapp.utils.run_server_script_for_doc_event",
+        "after_rename": "frappe_whatsapp.utils.run_server_script_for_doc_event",
         "before_submit": "frappe_whatsapp.utils.run_server_script_for_doc_event",
         "on_submit": "frappe_whatsapp.utils.run_server_script_for_doc_event",
         "before_cancel": "frappe_whatsapp.utils.run_server_script_for_doc_event",
@@ -227,6 +231,10 @@ doc_events = {
         "on_trash": "frappe_whatsapp.utils.run_server_script_for_doc_event",
         "after_delete": "frappe_whatsapp.utils.run_server_script_for_doc_event",
         "before_update_after_submit": "frappe_whatsapp.utils.run_server_script_for_doc_event",
-        "on_update_after_submit": "frappe_whatsapp.utils.run_server_script_for_doc_event"
+        "on_update_after_submit": "frappe_whatsapp.utils.run_server_script_for_doc_event",
+        "before_print": "frappe_whatsapp.utils.run_server_script_for_doc_event",
+        "on_payment_authorized": "frappe_whatsapp.utils.run_server_script_for_doc_event",
+        "on_payment_paid": "frappe_whatsapp.utils.run_server_script_for_doc_event",
+        "on_payment_failed": "frappe_whatsapp.utils.run_server_script_for_doc_event",
     }
 }

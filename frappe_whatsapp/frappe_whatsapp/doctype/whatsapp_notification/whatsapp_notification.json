@@ -13,8 +13,13 @@
   "field_name",
   "event_frequency",
   "doctype_event",
+  "value_changed",
+  "method",
   "days_in_advance",
   "date_changed",
+  "minutes_offset",
+  "datetime_changed",
+  "datetime_last_run",
   "column_break_3",
   "disabled",
   "template",
@@ -61,7 +66,48 @@
    "fieldname": "doctype_event",
    "fieldtype": "Select",
    "label": "DocType Event",
-   "options": "Before Insert\nBefore Validate\nBefore Save\nAfter Insert\nAfter Save\nBefore Submit\nAfter Submit\nBefore Cancel\nAfter Cancel\nBefore Delete\nAfter Delete\nBefore Save (Submitted Document)\nAfter Save (Submitted Document)\nDays After\nDays Before"
+   "options": "Before Insert\nBefore Validate\nBefore Save\nAfter Insert\nAfter Save\nValue Change\nBefore Submit\nAfter Submit\nBefore Cancel\nAfter Cancel\nBefore Delete\nAfter Delete\nBefore Save (Submitted Document)\nAfter Save (Submitted Document)\nDays After\nDays Before\nMinutes After\nMinutes Before\nMethod\nCustom"
+  },
+  {
+   "depends_on": "eval:doc.notification_type==='DocType Event' && doc.doctype_event==='Value Change'",
+   "description": "Send alert if this field's value changes (triggers on Save and db_set)",
+   "fieldname": "value_changed",
+   "fieldtype": "Select",
+   "label": "Value Changed",
+   "mandatory_depends_on": "eval:doc.notification_type==='DocType Event' && doc.doctype_event==='Value Change'"
+  },
+  {
+   "depends_on": "eval:doc.notification_type==='DocType Event' && doc.doctype_event==='Method'",
+   "description": "Trigger on a document method like \"on_payment_authorized\", \"before_print\", \"after_rename\", etc.",
+   "fieldname": "method",
+   "fieldtype": "Data",
+   "label": "Trigger Method",
+   "mandatory_depends_on": "eval:doc.notification_type==='DocType Event' && doc.doctype_event==='Method'"
+  },
+  {
+   "default": "15",
+   "depends_on": "eval:doc.notification_type==='DocType Event' && (doc.doctype_event==='Minutes Before' || doc.doctype_event==='Minutes After')",
+   "description": "Send minutes before or after the reference datetime",
+   "fieldname": "minutes_offset",
+   "fieldtype": "Int",
+   "label": "Minutes Before or After",
+   "mandatory_depends_on": "eval:doc.notification_type==='DocType Event' && (doc.doctype_event==='Minutes Before' || doc.doctype_event==='Minutes After')"
+  },
+  {
+   "depends_on": "eval:doc.notification_type==='DocType Event' && (doc.doctype_event==='Minutes Before' || doc.doctype_event==='Minutes After')",
+   "description": "Send alert relative to this Datetime field",
+   "fieldname": "datetime_changed",
+   "fieldtype": "Select",
+   "label": "Reference Datetime",
+   "mandatory_depends_on": "eval:doc.notification_type==='DocType Event' && (doc.doctype_event==='Minutes Before' || doc.doctype_event==='Minutes After')"
+  },
+  {
+   "fieldname": "datetime_last_run",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Datetime Last Run",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "column_break_3",
@@ -229,7 +275,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-03-27 18:34:22.530859",
+ "modified": "2026-12-23 12:50:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Whatsapp",
  "name": "WhatsApp Notification",

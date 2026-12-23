@@ -244,7 +244,7 @@ class WhatsAppNotification(Document):
                 )
 
                 import urllib.parse
-                link = urllib.parse.quote(link, safe="?&=/")
+                link = urllib.parse.quote(link, safe="?&=/+%")
                 
                 pdf_generator = frappe.db.get_single_value("Print Settings", "pdf_generator")
                 generator_param = f"&pdf_generator={pdf_generator.lower()}" if pdf_generator else ""
